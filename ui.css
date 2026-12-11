@@ -558,6 +558,50 @@
   color: #fff6f8 !important;
 }
 
+
+/* Searchable dish and pantry menus */
+.st-key-scarlet_inputs [data-testid="stSelectbox"] div:has(> input[role="combobox"]),
+.st-key-scarlet_inputs [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]) {
+  background: var(--sw-field);
+  border-color: var(--sw-field-border);
+  border-radius: .72rem;
+}
+
+.st-key-scarlet_inputs [data-testid="stSelectbox"] div:has(> input[role="combobox"]):focus-within,
+.st-key-scarlet_inputs [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]):focus-within {
+  border-color: var(--sw-scarlet-bright);
+  box-shadow: 0 0 0 1px var(--sw-scarlet);
+}
+
+.st-key-scarlet_inputs :is([data-testid="stSelectbox"], [data-testid="stMultiSelect"]) button,
+.st-key-scarlet_inputs [data-testid="stMultiSelect"] [data-tag] {
+  color: var(--sw-ink);
+}
+
+.st-key-scarlet_inputs [data-testid="stMultiSelect"] [data-tag] {
+  background: var(--sw-plum);
+}
+
+:is([data-testid="stSelectboxVirtualDropdown"], [data-testid="stMultiSelectDropdown"]),
+[data-testid="stPopoverBody"]:has(.st-key-pantry_bulk) {
+  background: var(--sw-paper-top) !important;
+  color: var(--sw-ink) !important;
+  border: 1px solid var(--sw-field-border);
+}
+
+:is([data-testid="stSelectboxVirtualDropdown"], [data-testid="stMultiSelectDropdown"]) [role="option"] {
+  color: var(--sw-ink) !important;
+}
+
+:is([data-testid="stSelectboxVirtualDropdown"], [data-testid="stMultiSelectDropdown"]) [data-item-hl] {
+  color: inherit;
+}
+
+:is([data-testid="stSelectboxVirtualDropdown"], [data-testid="stMultiSelectDropdown"])
+[role="option"]:is([data-hovered], [data-focused], [aria-selected="true"]) [data-item-hl] {
+  background: var(--sw-plum);
+}
+
 /* ── Captions, sliders, tooltips ───────────────────────────── */
 .st-key-scarlet_inputs [data-testid="stCaptionContainer"] p,
 .st-key-scarlet_inputs [data-testid="stSlider"] :is([data-testid="stTickBarMin"], [data-testid="stTickBarMax"], [data-testid="stThumbValue"]),

@@ -1,5 +1,6 @@
 """Public Scarlet Dish inference API."""
-from functools import lru_cache, partial
+from functools import cached_property, lru_cache, partial
+import json
 from pathlib import Path
 
 from assets import configured_assets, verify_assets
@@ -41,8 +42,20 @@ class RecipeSystem:
         nested = directory / "encoder"
         return nested if (nested / "config.json").is_file() else directory
 
-    def recommend_from_pantry(self, ingredients, season=None, top_k=5):
-        return self.retrieval.recommend(ingredients, season, top_k)
+    @cached_property
+    def dish_catalog(self):
+        """Return one selectable recipe per dish title and cuisine."""
+        directory = self._assets(("catalog.jsonl",))
+        choices = {}
+        with (directory / "catalog.jsonl").open(encoding="utf-8") as stream:
+            for line in stream:
+                row = json.loads(line)
+                group = row["title_key"], row["cuisine"]
+                choices.setdefault(group, (row["title"], row["cuisine"], row["recipe_id"]))
+        return tuple(choices.values())
+
+    def recommend_from_pantry(self, ingredients, season=None, top_k=5, *, essentials_only=False):
+        return self.retrieval.recommend(ingredients, season, top_k, essentials_only=essentials_only)
 
     def find_similar_recipes(self, query, top_k=5):
         retrieval = self.retrieval
@@ -65,8 +78,8 @@ def _system():
     return RecipeSystem()
 
 
-def recommend_from_pantry(ingredients, season=None, top_k=5):
-    return _system().recommend_from_pantry(ingredients, season, top_k)
+def recommend_from_pantry(ingredients, season=None, top_k=5, *, essentials_only=False):
+    return _system().recommend_from_pantry(ingredients, season, top_k, essentials_only=essentials_only)
 
 
 def find_similar_recipes(query, top_k=5):

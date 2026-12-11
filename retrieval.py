@@ -331,7 +331,7 @@ class Retrieval:
         weights = {**BASELINE,'season_compatibility':self.seasons.get('boost',BASELINE['season_compatibility'])}
         return features @ np.array([weights.get(n,0.) for n in FEATURES],dtype=np.float32)
 
-    def recommend(self, ingredients, season, top_k, selected=None):
+    def recommend(self, ingredients, season, top_k, selected=None, *, essentials_only=False):
         if top_k < 1:
             raise ValueError('top_k must be positive')
         names, unresolved = self.pantry_items(ingredients)
@@ -355,11 +355,16 @@ class Retrieval:
             scores = self.ranker[1].predict(neutral[:,indices],num_threads=2)+seasonal_boost
         else:
             scores = self.baseline(features)
+        allowed = features[:,4] > 0
+        if essentials_only:
+            allowed &= features[:,1] == 0
         recipes = []
-        for idx in self.top(scores,top_k,features[:,4]>0):
-            missing = sorted(self.core_sets[idx]-names)
+        for idx in self.top(scores,top_k,allowed):
+            missing = self.ingredient_sets[idx] - names
             recipes.append(dict(self.summary(idx),matched_ingredients=sorted(self.ingredient_sets[idx] & names),
-                 missing_essentials=missing,seasonal_boost=float(seasonal_boost[idx]),
+                 missing_essentials=sorted(self.core_sets[idx] - names),
+                 missing_other_ingredients=sorted(missing - self.core_sets[idx]),
+                 seasonal_boost=float(seasonal_boost[idx]),
                  in_season_ingredients=sorted(set(self.seasons['seasons'][season]['produce']) & self.ingredient_sets[idx]) if season else [],
                  missing_in_season_ingredients=sorted((set(self.seasons['seasons'][season]['produce']) & self.ingredient_sets[idx])-names) if season else [],
                  core_coverage=float(features[idx,0]),score=float(scores[idx])))

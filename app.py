@@ -12,22 +12,26 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 from assets import AssetError, resolve_assets
 from adaptation_v3 import CUSTOM_CUISINE, SOURCE_PROFILES, TARGETS
+from recipe_system import RecipeSystem
 
 LOGO = Path(__file__).with_name("logo.png")
+HERO = Path(__file__).with_name("scarlet-hero.webp")
+EMBLEM = Path(__file__).with_name("scarlet-emblem.webp")
 
 st.set_page_config(page_title="Scarlet Dish", page_icon=str(LOGO), layout="wide")
 st.html(Path(__file__).with_name("ui.css"))
-logo_uri = b64encode(LOGO.read_bytes()).decode("ascii")
+hero_uri = b64encode(HERO.read_bytes()).decode("ascii")
+emblem_uri = b64encode(EMBLEM.read_bytes()).decode("ascii")
 st.html(f"""
 <header class="scarlet-hero">
-  <div>
-    <p class="scarlet-kicker">South Asian recipe discovery</p>
+  <img class="scarlet-hero-photo" src="data:image/webp;base64,{hero_uri}" alt="" fetchpriority="high">
+  <div class="scarlet-hero-content">
+    <div class="scarlet-hero-brand">
+      <img src="data:image/webp;base64,{emblem_uri}" alt="" width="38" height="38">
+      <p>South Asian recipe discovery</p>
+    </div>
     <h1>Scarlet Dish</h1>
-    <p>Find recipes for what you have, discover dishes with similar flavors,
-       or adapt a recipe to another cuisine.</p>
-  </div>
-  <div class="scarlet-emblem" aria-hidden="true">
-    <img src="data:image/png;base64,{logo_uri}" alt="">
+    <p class="scarlet-hero-description">Find recipes for your pantry, explore similar dishes, or adapt a favorite to another cuisine.</p>
   </div>
 </header>
 """)
@@ -74,13 +78,12 @@ mode = st.radio("Find a recipe", ("Adapt a dish", "Pantry", "Similar dishes"), h
 guide = MODE_GUIDES[mode]
 
 
-@st.cache_resource(show_spinner=False)
-def runtime(local, repo, revision, _token):
-    from recipe_system import RecipeSystem
-
+# A hot reload can replace the class while Streamlit keeps its resource cache.
+@st.cache_resource(show_spinner=False, max_entries=1, hash_funcs={type: id})
+def runtime(system_type, local, repo, revision, _token):
     # Hub permissions are app-wide. Avoid putting the token in Streamlit's cache key.
     resolve = partial(resolve_assets, local, repo, revision, _token)
-    return RecipeSystem(resolve=resolve), RLock()
+    return system_type(resolve=resolve), RLock()
 
 
 def setting(name):
@@ -95,7 +98,7 @@ def setting(name):
 
 def get_runtime():
     return runtime(
-        setting("RECIPE_SYSTEM_DIR"), setting("SCARLET_HF_REPO"),
+        RecipeSystem, setting("RECIPE_SYSTEM_DIR"), setting("SCARLET_HF_REPO"),
         setting("SCARLET_HF_REVISION"), setting("HF_TOKEN"),
     )
 
@@ -148,9 +151,9 @@ def pantry_input():
         placeholder="Search or add an ingredient",
         help="Choose a suggestion or select Add to keep the name you typed. English and common Bengali names work.",
     )
-    with st.popover("Paste an ingredient list"):
+    with st.expander("Paste an ingredient list"):
         st.text_area(
-            "Ingredient list", key="pantry_bulk", placeholder="potato, lentils, garlic",
+            "Ingredient list", key="pantry_bulk", placeholder="potato, lentils, garlic", height=105,
             help="Separate ingredients with commas or put each on its own line.",
         )
         st.button("Add to pantry", on_click=add_pasted_ingredients)
@@ -158,71 +161,142 @@ def pantry_input():
 
 
 def ingredient_chips(label, items, kind="match"):
-    if items:
-        chips = "".join(f'<span class="scarlet-chip scarlet-chip-{kind}">{escape(item)}</span>' for item in items)
-        st.html(f'<p class="scarlet-result-label">{label}</p><div>{chips}</div>')
+    if not items:
+        return ""
+    chips = "".join(f'<li>{escape(item)}</li>' for item in items)
+    return f"""
+    <div class="recipe-facts recipe-facts-{kind}">
+      <p>{label}</p>
+      <ul>{chips}</ul>
+    </div>
+    """
+
+
+def recipe_meta(row):
+    return " · ".join(escape(row[field]) for field in ("cuisine", "category") if row.get(field))
+
+
+def match_card(row, pantry):
+    matched = row["matched_ingredients"]
+    recipe_id = f'<span>Recipe ID <code>{escape(row["recipe_id"])}</code></span>'
+    if pantry:
+        missing = row["missing_essentials"]
+        other = row["missing_other_ingredients"]
+        if missing:
+            status = f"{len(missing)} {'essential' if len(missing) == 1 else 'essentials'} missing"
+            status_class = "missing"
+            coverage = round(100 * row["core_coverage"])
+        else:
+            status = "All essentials on hand"
+            status_class = "ready"
+            coverage = 100
+        overview = f"""
+        <div class="recipe-coverage">
+          <meter min="0" max="100" value="{coverage}" aria-label="Essentials on hand, {coverage}%"></meter>
+          <span>{coverage}% of essentials</span>
+        </div>
+        {ingredient_chips("On hand", matched)}
+        {ingredient_chips("Missing essentials", missing, "missing")}
+        """
+        details_label = f"{len(other)} other {'ingredient' if len(other) == 1 else 'ingredients'} to add" if other else "Recipe details"
+        details = ingredient_chips("Other ingredients to add", other, "other")
+        details += ingredient_chips("In season in Bangladesh", row["in_season_ingredients"], "seasonal")
+        details += f'<p class="recipe-footnote">{recipe_id}</p>'
+    else:
+        status = f"{len(matched)} shared {'ingredient' if len(matched) == 1 else 'ingredients'}"
+        status_class = "similar"
+        overview = ingredient_chips("Shared ingredients", matched)
+        details_label = "Recipe details"
+        details = f'<p class="recipe-footnote">{recipe_id}<span>Similarity score <code>{row["score"]:.2f}</code></span></p>'
+
+    return f"""
+    <article class="recipe-card recipe-card-{status_class}">
+      <div class="recipe-card-top">
+        <p class="recipe-meta">{recipe_meta(row)}</p>
+        <span class="recipe-status">{status}</span>
+      </div>
+      <h3>{escape(row["title"])}</h3>
+      <div class="recipe-overview">{overview}</div>
+      <details class="recipe-details">
+        <summary>{details_label}</summary>
+        <div class="recipe-details-body">{details}</div>
+      </details>
+    </article>
+    """
 
 
 def listing(results, *, pantry=False):
-    for row in results:
-        missing = row.get("missing_essentials", [])
-        if pantry:
-            if missing:
-                count = len(missing)
-                summary = f"{count} {'essential' if count == 1 else 'essentials'} missing"
-            else:
-                summary = "All essentials on hand"
-        else:
-            summary = row["recipe_id"]
-        with st.expander(f"{row['title']} · {summary}"):
-            metadata = [row["cuisine"], row["category"]]
-            if pantry:
-                metadata.append(row["recipe_id"])
-                score = ""
-            else:
-                score = f'<span class="scarlet-score">{row["score"]:.2f}</span>'
-            tags = "".join(f'<span class="scarlet-tag">{escape(value)}</span>' for value in metadata if value)
-            st.html(f'<div class="scarlet-result-meta">{score}{tags}</div>')
-            matched = row["matched_ingredients"]
-            ingredient_chips("On hand" if pantry else "Shared ingredients", matched)
-            if pantry:
-                ingredient_chips("Missing essentials", missing, "missing")
-                ingredient_chips("Other ingredients to add", row["missing_other_ingredients"])
-                ingredient_chips("In season in Bangladesh", row["in_season_ingredients"], "seasonal")
-            elif not matched:
-                st.caption("No shared ingredient tags.")
+    if results:
+        cards = "".join(match_card(row, pantry) for row in results)
+        st.html(f'<div class="recipe-grid">{cards}</div>')
+
+
+def result_heading(title, detail):
+    st.html(f"""
+    <header class="results-heading">
+      <h2>{title}</h2>
+      <p>{escape(detail)}</p>
+    </header>
+    """)
 
 
 def show_adaptation(result):
     if result["status"] != "ok":
         st.info(result["message"])
         return
-    st.html(f'<div class="adapt-hero"><span class="adapt-eyebrow">Your cuisine adaptation</span><h2>{escape(str(result["title"]))}</h2><p>Use the original recipe’s quantities as your starting point.</p></div>')
+    source = result["source"]
+    source_cuisine = source.get("cuisine")
+    cuisine = escape(result["target_cuisine"])
+    route = f'{escape(source_cuisine)} <span aria-hidden="true">→</span> {cuisine}' if source_cuisine else cuisine
+    recipe_id = f' <span class="adapt-id">· {escape(source["recipe_id"])}</span>' if source.get("recipe_id") else ""
+    st.html(f"""
+    <header class="adapt-hero">
+      <p class="adapt-route">{route}{recipe_id}</p>
+      <h2>{escape(result["title"])}</h2>
+      <p>Use the original recipe’s quantities as your starting point.</p>
+    </header>
+    """)
     if result["catalog_note"]:
         st.warning(result["catalog_note"])
-    st.markdown("### The flavor plan")
-    for number, change in enumerate(result["changes"], 1):
-        st.html(f'<div class="adapt-change"><span class="adapt-number">{number:02d}</span><div><p>{escape(str(change["instruction"]))}</p><small>{escape(str(change["reason"]))}</small></div></div>')
+
+    changes = "".join(
+        f'<div class="adapt-change"><p>{escape(change["instruction"])}</p>'
+        f'<p class="adapt-reason">{escape(change["reason"])}</p></div>'
+        for change in result["changes"]
+    )
+    keep = ""
     if result["identity_preserved"]:
-        st.html('<div class="adapt-keep"><strong>Keep the heart of the dish</strong><div>' + "".join(f'<span>{escape(str(detail))}</span>' for detail in result["identity_preserved"]) + '</div></div>')
+        items = "".join(f'<li>{escape(detail)}</li>' for detail in result["identity_preserved"])
+        keep = f'<section class="adapt-panel adapt-keep"><h3>Keep from the original</h3><ul>{items}</ul></section>'
+    st.html(f"""
+    <div class="adapt-plan">
+      <section class="adapt-panel adapt-flavor"><h3>The flavor plan</h3>{changes}</section>
+      {keep}
+    </div>
+    """)
+
     ingredients_tab, method_tab = st.tabs((f'Ingredients ({len(result["ingredients"])})', f'Method ({len(result["steps"])})'))
     with ingredients_tab:
-        st.caption("Use the original recipe for amounts. Optional additions are marked below.")
-        st.html('<div class="adapt-ingredients">' + "".join(
-            f'<div class="adapt-ingredient"><span>{escape(str(item["name"]))}</span>'
-            + ('<small>Optional addition</small>' if item["kind"] == "optional_addition" else '') + '</div>'
-            for item in result["ingredients"]
-        ) + '</div>')
+        ingredients = []
+        for item in result["ingredients"]:
+            optional = item["kind"] == "optional_addition"
+            note = '<span class="adapt-optional">Optional addition</span>' if optional else ""
+            ingredients.append(f'<li><span>{escape(item["name"])}</span>{note}</li>')
+        st.html('<ul class="adapt-ingredients">' + "".join(ingredients) + '</ul>')
     with method_tab:
+        steps = []
         for step in result["steps"]:
-            st.html(f'<div class="adapt-step"><span>{escape(str(step["position"]))}</span><p>{escape(str(step["instruction"]))}</p></div>')
+            is_adaptation = step["kind"] == "adaptation"
+            css = ' class="adapt-method-change"' if is_adaptation else ""
+            note = '<strong>Adaptation step</strong>' if is_adaptation else ""
+            steps.append(f'<li{css}><div>{note}<p>{escape(step["instruction"])}</p></div></li>')
+        st.html('<ol class="adapt-method">' + "".join(steps) + '</ol>')
     if result["references"]:
         with st.expander("References"):
             for reference in result["references"]:
                 st.link_button(reference["title"], reference["url"])
 
-
-input_column, guide_column = st.columns((1.65, 1), gap="medium")
+input_column, guide_column = st.columns((2.25, 1), gap="medium")
 mode_key = {"Pantry": "pantry", "Similar dishes": "similar", "Adapt a dish": "adapt"}[mode]
 source = None
 with input_column, st.container(key="scarlet_inputs"):
@@ -299,10 +373,10 @@ with input_column, st.container(key="scarlet_inputs"):
 with guide_column, st.container(key="scarlet_guide"):
     st.header("How to use it", anchor=False)
     if mode == "Pantry":
-        st.markdown("Add ingredients one at a time or paste a list. Start with what you want to use up, then add the staples you already have.")
+        st.markdown("Start with what you want to use up, then add the staples you already have.")
         st.caption(guide["method"])
-        st.button("Add example ingredients", on_click=add_to_pantry, args=(PANTRY_EXAMPLE,))
         st.caption("Cauliflower, potato, lentils, carrot, garlic")
+        st.button("Add example ingredients", on_click=add_to_pantry, args=(PANTRY_EXAMPLE,))
     elif source == PASTE:
         st.markdown("Give your recipe a title, then list the **Ingredients** and **Steps** on separate lines.")
         st.code(PASTE_EXAMPLE, language=None)
@@ -354,7 +428,12 @@ if submitted or (cached_request == request and result is not None):
 
         if result is not None:
             if mode == "Pantry":
-                st.header("Pantry matches", anchor=False)
+                recipes = result["results"]
+                ready = sum(not row["missing_essentials"] for row in recipes)
+                summary = f"{len(recipes)} {'recipe' if len(recipes) == 1 else 'recipes'} · {ready} with all essentials"
+                if result["season"]:
+                    summary += f" · {result['season'].capitalize()}"
+                result_heading("Pantry matches", summary)
                 if result["unresolved_ingredients"]:
                     st.caption("Ingredients skipped · " + ", ".join(result["unresolved_ingredients"]))
                 if not result["results"]:
@@ -369,9 +448,9 @@ if submitted or (cached_request == request and result is not None):
                     for choice in result["choices"]:
                         st.text(f"{choice['title']} · {choice['cuisine']} · {choice['recipe_id']}")
                 else:
-                    st.header("Similar dishes found", anchor=False)
-                    if result["source"]:
-                        st.caption(f"Compared with {result['source']['title']} · {result['source']['recipe_id']}")
+                    compared = result["source"]["title"] if result["source"] else "your recipe"
+                    count = len(result["results"])
+                    result_heading("Similar dishes found", f"{count} {'match' if count == 1 else 'matches'} · Compared with {compared}")
                     if not result["results"]:
                         st.info("No similar dishes found. Try another dish or a recipe with more detail.")
                     listing(result["results"])

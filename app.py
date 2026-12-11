@@ -144,8 +144,9 @@ def pantry_input():
 
     tags = st.multiselect(
         "Your ingredients", ingredients, key="pantry_tags", persist_state="session",
-        accept_new_options=True, select_all=False, wrap=True, placeholder="Search or add an ingredient",
-        help="Choose a suggestion or press Enter to add a name you typed. English and common Bengali names work.",
+        accept_new_options=True, filter_mode="contains", select_all=False, wrap=True,
+        placeholder="Search or add an ingredient",
+        help="Choose a suggestion or select Add to keep the name you typed. English and common Bengali names work.",
     )
     with st.popover("Paste an ingredient list"):
         st.text_area(

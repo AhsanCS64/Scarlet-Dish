@@ -54,6 +54,12 @@ class RecipeSystem:
                 choices.setdefault(group, (row["title"], row["cuisine"], row["recipe_id"]))
         return tuple(choices.values())
 
+    @cached_property
+    def pantry_ingredients(self):
+        directory = self._assets(("ingredient_aliases.json",))
+        with (directory / "ingredient_aliases.json").open(encoding="utf-8") as stream:
+            return tuple(sorted(json.load(stream)["known_dataset_names"]))
+
     def recommend_from_pantry(self, ingredients, season=None, top_k=5, *, essentials_only=False):
         return self.retrieval.recommend(ingredients, season, top_k, essentials_only=essentials_only)
 

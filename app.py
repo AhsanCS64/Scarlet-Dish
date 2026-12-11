@@ -34,7 +34,7 @@ st.html(f"""
 
 PANTRY_EXAMPLE = ("cauliflower", "potato", "lentils", "carrot", "garlic")
 FEATURED_DISHES = ("Dal Tadka", "Karahi", "Butter Chicken", "Samosa", "Biryani")
-BROWSE, PASTE = "Browse dishes", "Paste a recipe"
+BROWSE, PASTE, MANUAL = "Browse dishes", "Paste a recipe", "Enter a name or ID"
 SEASONS = ("Any season", "Summer", "Monsoon", "Autumn", "Late autumn", "Winter", "Spring")
 PASTE_EXAMPLE = """Ratatouille
 Ingredients:
@@ -110,7 +110,8 @@ def dish_options(mode):
     try:
         system, lock = get_runtime()
         with lock:
-            catalog = system.dish_catalog
+            with st.spinner("Loading available dishes…"):
+                catalog = system.dish_catalog
     except AssetError as error:
         st.warning(str(error))
         return choices
@@ -136,7 +137,7 @@ def pantry_input():
     try:
         system, lock = get_runtime()
         with lock:
-            ingredients = sorted(system.retrieval.words)
+            ingredients = system.pantry_ingredients
     except AssetError as error:
         st.warning(str(error))
         ingredients = []
@@ -230,16 +231,16 @@ with input_column, st.container(key="scarlet_inputs"):
         query = pantry_input()
     else:
         source = st.radio(
-            "Recipe source", (BROWSE, PASTE), horizontal=True,
+            "Recipe source", (BROWSE, PASTE, MANUAL), horizontal=True,
             key=f"{mode_key}_source", persist_state="session",
         )
         if source == BROWSE:
             choices = dish_options(mode)
             dish = st.selectbox(
-                "Available dishes", tuple(choices), index=None, accept_new_options=True,
+                "Available dishes", tuple(choices), index=None,
                 key=f"{mode_key}_dish", persist_state="session",
                 filter_mode="contains", placeholder="Search by dish, cuisine, or recipe ID",
-                help="Open the menu to browse or type to filter. Enter confirms an exact recipe ID.",
+                help="Open the menu to browse or type to filter. To use a different recipe ID, choose Enter a name or ID.",
             )
             query = choices.get(dish, dish or "").strip()
         if mode == "Adapt a dish":
@@ -271,6 +272,11 @@ with input_column, st.container(key="scarlet_inputs"):
                     "Your recipe", placeholder=PASTE_EXAMPLE, height=225,
                     key=f"{mode_key}_recipe", persist_state="session",
                 ).strip()
+            elif source == MANUAL:
+                query = st.text_input(
+                    "Dish name or recipe ID", placeholder="Dal Tadka or RCP00001",
+                    key=f"{mode_key}_manual", persist_state="session",
+                ).strip()
             if mode == "Similar dishes":
                 top_k = st.slider("Results", 1, 10, 5, key="similar_count")
                 request = dict(query=query, top_k=top_k)
@@ -299,6 +305,9 @@ with guide_column, st.container(key="scarlet_guide"):
     elif source == PASTE:
         st.markdown("Give your recipe a title, then list the **Ingredients** and **Steps** on separate lines.")
         st.code(PASTE_EXAMPLE, language=None)
+    elif source == MANUAL:
+        st.markdown("Enter a dish name or the exact recipe ID for a specific version. You can find recipe IDs in **Browse dishes**.")
+        st.caption(guide["method"])
     else:
         if mode == "Adapt a dish":
             st.markdown("Try **Shakshuka** with **Japanese** as the target cuisine. You can browse catalog dishes and starter recipes.")
@@ -316,8 +325,9 @@ if submitted or (cached_request == request and result is not None):
             if not query:
                 prompt = {
                     "Pantry": "Add at least one ingredient.",
-                    BROWSE: "Choose a dish or enter a recipe ID.",
+                    BROWSE: "Choose an available dish.",
                     PASTE: "Paste a recipe to continue.",
+                    MANUAL: "Enter a dish name or recipe ID.",
                 }
                 st.info(prompt["Pantry" if mode == "Pantry" else source])
             else:
@@ -354,7 +364,7 @@ if submitted or (cached_request == request and result is not None):
                 listing(result["results"], pantry=True)
             elif mode == "Similar dishes":
                 if result["status"] == "ambiguous":
-                    st.info("Several dishes match that name. Search for one of these recipe IDs in Available dishes.")
+                    st.info("Several dishes match that name. Use Enter a name or ID with one of these recipe IDs.")
                     for choice in result["choices"]:
                         st.text(f"{choice['title']} · {choice['cuisine']} · {choice['recipe_id']}")
                 else:

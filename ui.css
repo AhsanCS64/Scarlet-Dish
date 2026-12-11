@@ -23,11 +23,11 @@
   color: var(--foreground);
   font-family: var(--body);
 }
-[data-testid="stHeader"] { background: transparent; color: var(--foreground); }
+[data-testid="stHeader"] { background: var(--background); color: var(--foreground); }
 [data-testid="stToolbar"] :is(button, a) { color: var(--foreground); }
 [data-testid="stMainBlockContainer"] {
   max-width: 77rem;
-  padding: 3.1rem clamp(1rem, 4vw, 3rem) 4rem;
+  padding: 3.65rem clamp(1rem, 4vw, 3rem) 4rem;
 }
 [data-testid="stAppViewContainer"] :is(label, button, input, textarea),
 [data-testid="stAppViewContainer"] [data-testid="stMarkdownContainer"] {
@@ -45,7 +45,7 @@
 
 .scarlet-hero {
   position: relative;
-  display: grid;
+  display: flex;
   align-items: center;
   isolation: isolate;
   overflow: hidden;
@@ -64,7 +64,6 @@
   height: 100%;
 }
 .scarlet-hero-photo {
-  grid-area: 1 / 1;
   object-fit: cover;
   object-position: center 53%;
   z-index: -2;
@@ -124,6 +123,9 @@
   border: 1px solid transparent;
   border-radius: .64rem;
   cursor: pointer;
+}
+.st-key-scarlet_modes [data-testid="stRadioOption"] > div > div:first-child:has(+ [data-testid="stMarkdownContainer"]) {
+  display: none;
 }
 .st-key-scarlet_modes [data-testid="stRadioOption"] p {
   font-size: .92rem;
@@ -539,7 +541,7 @@
 .adapt-method strong { color: var(--rose); font-size: .78rem; }
 
 @media (max-width: 760px) {
-  [data-testid="stMainBlockContainer"] { padding-top: 2.6rem; }
+  [data-testid="stMainBlockContainer"] { padding-top: 3.55rem; }
   .scarlet-hero { min-height: 12.3rem; }
   .scarlet-hero-photo { object-position: 57% center; }
   .scarlet-hero::after { background: linear-gradient(90deg, #1d1018 0%, #21131ce8 43%, #21131c75 100%); }

@@ -18,16 +18,24 @@ LOGO = Path(__file__).with_name("logo.png")
 HERO = Path(__file__).with_name("scarlet-hero.webp")
 EMBLEM = Path(__file__).with_name("scarlet-emblem.webp")
 
+
+def embedded_image(path):
+    encoded = b64encode(path.read_bytes()).decode("ascii")
+    return f"data:image/{path.suffix[1:]};base64,{encoded}"
+
+
 st.set_page_config(page_title="Scarlet Dish", page_icon=str(LOGO), layout="wide")
 st.html(Path(__file__).with_name("ui.css"))
-hero_uri = b64encode(HERO.read_bytes()).decode("ascii")
-emblem_uri = b64encode(EMBLEM.read_bytes()).decode("ascii")
+hero_photo = ""
+if HERO.is_file():
+    hero_photo = f'<img class="scarlet-hero-photo" src="{embedded_image(HERO)}" alt="" fetchpriority="high">'
+emblem_uri = embedded_image(EMBLEM if EMBLEM.is_file() else LOGO)
 st.html(f"""
 <header class="scarlet-hero">
-  <img class="scarlet-hero-photo" src="data:image/webp;base64,{hero_uri}" alt="" fetchpriority="high">
+  {hero_photo}
   <div class="scarlet-hero-content">
     <div class="scarlet-hero-brand">
-      <img src="data:image/webp;base64,{emblem_uri}" alt="" width="38" height="38">
+      <img src="{emblem_uri}" alt="" width="38" height="38">
       <p>South Asian recipe discovery</p>
     </div>
     <h1>Scarlet Dish</h1>
@@ -54,7 +62,6 @@ MODE_GUIDES = {
     "Pantry": {
         "heading": "Cook with what you have",
         "intro": "Build your pantry to see which recipes you can make and what you might need to buy.",
-        "method": "Recipes rank higher when you have more of their essential ingredients. A Bangladesh season gives recipes with seasonal produce a small boost.",
         "submit": "Find pantry recipes",
         "spinner": "Matching your ingredients…",
     },
@@ -374,7 +381,6 @@ with guide_column, st.container(key="scarlet_guide"):
     st.header("How to use it", anchor=False)
     if mode == "Pantry":
         st.markdown("Start with what you want to use up, then add the staples you already have.")
-        st.caption(guide["method"])
         st.caption("Cauliflower, potato, lentils, carrot, garlic")
         st.button("Add example ingredients", on_click=add_to_pantry, args=(PANTRY_EXAMPLE,))
     elif source == PASTE:
